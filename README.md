@@ -25,7 +25,7 @@ API Client / MCP Tool
 
 1. **`server.py`** -- The main runtime. Starts one FastAPI listener on `127.0.0.1:8000`, serves the OpenAI-compatible endpoint at `/v1/chat/completions`, mounts the MCP HTTP endpoint at `/mcp`, and accepts the browser bridge connection at `/ws`.
 
-2. **`extension/`** -- A Manifest V3 browser extension that connects the Copilot Chat page to the local bridge. The content script receives prompts over the WebSocket, pastes them into the page editor, submits via Enter key, and captures the streamed response using a MutationObserver. The extension is vanilla JavaScript with no build step.
+2. **`extension/`** -- A Manifest V3 browser extension that connects supported Copilot Chat pages (`copilot.cloud.microsoft`, `m365.cloud.microsoft`, and `microsoft365.com`) to the local bridge. The content script receives prompts over the WebSocket, pastes them into the page editor, submits via Enter key, and captures the streamed response using a MutationObserver. The extension is vanilla JavaScript with no build step.
 
 3. **`mcp_server.py`** -- Defines the MCP server and the `AskM365Copilot` tool that `server.py` mounts for HTTP use at `/mcp`.
 
@@ -53,7 +53,9 @@ pip install -r requirements.txt
 1. Open `edge://extensions` or `chrome://extensions`
 2. Enable **Developer mode**
 3. Click **Load unpacked** and select the `extension/` folder
-4. Navigate to M365 Copilot Chat -- the console should confirm the WebSocket connection
+4. Navigate to M365 Copilot Chat on a supported host -- the browser console should confirm the WebSocket connection
+
+If the extension was already loaded when its files changed, click **Reload** for the extension in the browser's extensions page, then reload the Copilot Chat tab.
 
 ### 3. Start the bridge server
 
@@ -115,9 +117,9 @@ extension/
 
 ## Troubleshooting
 
-**Extension says "Disconnected. Will retry every 5s."** -- The bridge server is not running. Start it with `python -m server` and the extension will reconnect automatically.
+**Extension says "Disconnected. Will retry every 5s."** -- The bridge server may not be running. Start it with `python -m server`; the extension retries automatically. Confirm the Copilot tab URL uses a supported host and includes `chat`.
 
-**Server starts but browser never connects** -- Make sure the extension is loaded and you are on an M365 Copilot Chat page. Check the browser console for connection errors.
+**Server starts but browser never connects / API returns HTTP 503** -- The server is running but has no browser WebSocket connected. Confirm the extension is enabled and loaded from this repo's `extension/` folder, reload the extension after manifest changes, and reload a supported Copilot Chat tab. The browser console should show **"M365 Copilot Chat Bridge: Connected to local proxy server."**
 
 **Prompt is sent but response is empty** -- The DOM selectors may have changed if Microsoft updated the Copilot Chat UI. Open the browser console and check for errors from `content.js`.
 
