@@ -1,11 +1,15 @@
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, StreamingResponse
+from bridge_logging import configure_logging, log_extension_diagnostic
 from listener_config import HOST, MCP_PATH, MCP_URL, OPENAI_PATH, OPENAI_URL, PORT, WS_PATH, WS_URL
 from mcp_server import mcp
+
+logger = logging.getLogger("bridge.server")
 
 
 class BridgeRequestError(Exception):
@@ -62,13 +66,13 @@ class BridgeRequestSession:
                 elif msg_type == "DIAG" and self.diagnostics:
                     yield {"kind": "diagnostic", "observation": msg.get("observation", {})}
                 elif msg_type == "DONE":
-                    print("Completed response streaming successfully.")
+                    logger.info("Completed response streaming successfully.")
                     break
                 elif msg_type == "DISCONNECTED":
-                    print("Browser disconnected during streaming.")
+                    logger.warning("Browser disconnected during response streaming.")
                     break
         except Exception as exc:
-            print(f"Error during streaming loop: {str(exc)}")
+            logger.exception("Error during response streaming: %s", exc)
 
 
 def create_bridge_session(prompt: str, diagnostics: bool = False) -> BridgeRequestSession:
@@ -81,8 +85,13 @@ def bridge_error_response(exc: BridgeRequestError) -> JSONResponse:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    configure_logging()
+    logger.info("Bridge application starting.")
     async with mcp.session_manager.run():
-        yield
+        try:
+            yield
+        finally:
+            logger.info("Bridge application stopping.")
 
 
 app = FastAPI(lifespan=lifespan)
@@ -96,13 +105,15 @@ async def websocket_endpoint(websocket: WebSocket):
     global browser_ws
     await websocket.accept()
     browser_ws = websocket
-    print("\nBrowser tab successfully connected to local proxy!")
+    logger.info("Browser tab connected to the local proxy.")
     try:
         while True:
             # Single reader: all incoming WS messages go into the queue
             raw = await websocket.receive_text()
             try:
                 parsed = json.loads(raw)
+                if isinstance(parsed, dict) and parsed.get("type") == "DIAG":
+                    log_extension_diagnostic(parsed.get("observation", {}))
                 await msg_queue.put(parsed)
             except json.JSONDecodeError:
                 pass  # Ignore non-JSON keepalive frames
@@ -110,19 +121,24 @@ async def websocket_endpoint(websocket: WebSocket):
         browser_ws = None
         # Signal any in-flight stream that the connection is gone
         await msg_queue.put({"type": "DISCONNECTED"})
-        print("\nBrowser tab disconnected.")
+        logger.info("Browser tab disconnected from the local proxy.")
 
 @app.post(OPENAI_PATH)
 async def chat_completions(request: Request):
     body = await request.json()
     prompt = body["messages"][-1]["content"] if "messages" in body else ""
     diagnostics = bool(body.get("diagnostics", False))
-    print(f"\nReceived incoming API prompt: {prompt[:50]}...")
+    logger.info(
+        "Received chat completion request (diagnostics=%s, prompt_chars=%d).",
+        diagnostics,
+        len(prompt),
+    )
 
     try:
         session = create_bridge_session(prompt, diagnostics=diagnostics)
         await session.open()
     except BridgeRequestError as exc:
+        logger.warning("Bridge request rejected with HTTP %d: %s", exc.status_code, exc.message)
         return bridge_error_response(exc)
 
     async def event_stream():
@@ -149,8 +165,9 @@ async def chat_completions(request: Request):
 
 if __name__ == "__main__":
     import uvicorn
-    print("M365 Copilot Chat Bridge starting up...")
-    print(f"OpenAI Endpoint: {OPENAI_URL}")
-    print(f"Browser WebSocket: {WS_URL}")
-    print(f"MCP HTTP Endpoint: {MCP_URL}")
-    uvicorn.run(app, host=HOST, port=PORT)
+    configure_logging()
+    logger.info("M365 Copilot Chat Bridge starting up.")
+    logger.info("OpenAI Endpoint: %s", OPENAI_URL)
+    logger.info("Browser WebSocket: %s", WS_URL)
+    logger.info("MCP HTTP Endpoint: %s", MCP_URL)
+    uvicorn.run(app, host=HOST, port=PORT, log_config=None)

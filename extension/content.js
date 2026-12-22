@@ -1,6 +1,9 @@
 (function() {
-    // Only activate on Copilot chat pages
-    if (!window.location.href.includes("chat")) return;
+    // The current Copilot host can serve chat from /home as well as /chat.
+    // Keep the URL check for the older supported hosts to avoid connecting
+    // from unrelated Microsoft 365 pages.
+    const isCurrentCopilotHost = window.location.hostname === "copilot.cloud.microsoft";
+    if (!isCurrentCopilotHost && !window.location.href.includes("chat")) return;
 
     const WS_URL = "ws://127.0.0.1:8000/ws";
     let ws = null;

@@ -9,3 +9,4 @@ extension/_metadata/
 .vscode
 *.jsonc
 scratchpad/
+.logs/
