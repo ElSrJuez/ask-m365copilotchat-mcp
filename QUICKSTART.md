@@ -19,12 +19,16 @@ pip install -r requirements.txt
 
 1. Open `edge://extensions` or `chrome://extensions`
 2. Enable **Developer mode** (toggle in the top corner)
-3. Click **Load unpacked** and select the `extension/` folder
-4. Navigate to M365 Copilot Chat in the same browser
+3. Click **Load unpacked** and select the repo's `extension/` folder
+4. Navigate to M365 Copilot Chat in the same browser. Supported hosts include `copilot.cloud.microsoft`, `m365.cloud.microsoft`, `microsoft365.com`, and `www.microsoft365.com`.
 
-**Common mistake:** Loading the extension but not navigating to a Copilot Chat page. The content script only activates on pages with "chat" in the URL.
+If you update the extension files, click **Reload** for it on the extensions page and then reload the Copilot Chat tab. Content scripts are injected when the page loads.
+
+**Common mistake:** Loading the extension but not navigating to a supported Copilot page. On `copilot.cloud.microsoft`, chat can be served from `/home`; the extension supports that route as well as URLs containing `chat` on the older supported hosts.
 
 **Common mistake:** The extension loads but the console shows repeated `WebSocket connection failed` errors. This means the bridge server is not running yet — that's Step 3. The extension will auto-reconnect once the server starts.
+
+**Common mistake:** The server returns HTTP 503 with "browser tab is not connected." The API server is reachable, but no extension WebSocket is connected. Check the supported host, reload the extension and Copilot tab, and look for the green connected message in the browser console.
 
 ## Step 3: Start the bridge server
 
@@ -32,16 +36,18 @@ pip install -r requirements.txt
 python -m server
 ```
 
-You should see:
+Startup logs should include the endpoint addresses:
 
 ```
-M365 Copilot Chat Bridge starting up...
-OpenAI Endpoint: http://127.0.0.1:8000/v1/chat/completions
-Browser WebSocket: ws://127.0.0.1:8000/ws
-MCP HTTP Endpoint: http://127.0.0.1:8000/mcp
+INFO bridge.server: M365 Copilot Chat Bridge starting up.
+INFO bridge.server: OpenAI Endpoint: http://127.0.0.1:8000/v1/chat/completions
+INFO bridge.server: Browser WebSocket: ws://127.0.0.1:8000/ws
+INFO bridge.server: MCP HTTP Endpoint: http://127.0.0.1:8000/mcp
 ```
 
 Then within a few seconds, the browser console should show the green message: **"M365 Copilot Chat Bridge: Connected to local proxy server."**
+
+The server also writes rotating logs to the gitignored `.logs/` directory: `server.log` for server/Uvicorn activity and `extension-diagnostics.jsonl` for structured extension diagnostic observations. The latter is populated only when diagnostics are enabled, may contain captured Copilot response text, and does not collect arbitrary Chrome DevTools console messages.
 
 **Common mistake:** Running `python server.py` instead of `python -m server`. Both work, but using `-m` ensures the correct module resolution.
 
@@ -84,7 +90,7 @@ The server exposes one tool, `AskM365Copilot`.
 The startup sequence matters:
 
 1. **Server first** — `python -m server`
-2. **Browser second** — Navigate to M365 Copilot Chat (extension auto-connects)
+2. **Browser second** — Navigate to a supported Copilot Chat host (extension auto-connects)
 3. **Client last** — Send requests via API or MCP
 
 If the extension connects before the server is ready, it retries every 5 seconds automatically. But the server must be running before any API or MCP requests will work.

@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "M365 Copilot Chat Bridge",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Connects M365 Copilot Chat to the local bridge server for prompt automation.",
   "permissions": [
     "declarativeNetRequest",
     "declarativeNetRequestFeedback"
   ],
   "host_permissions": [
+    "https://copilot.cloud.microsoft/*",
     "https://m365.cloud.microsoft/*",
     "https://microsoft365.com/*",
     "https://www.microsoft365.com/*"
@@ -24,6 +25,7 @@
   "content_scripts": [
     {
       "matches": [
+        "https://copilot.cloud.microsoft/*",
         "https://m365.cloud.microsoft/*",
         "https://microsoft365.com/*",
         "https://www.microsoft365.com/*"
